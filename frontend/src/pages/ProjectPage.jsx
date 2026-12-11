@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, CheckCircle2, Circle, FileText, Plus, Trash2, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, CheckCircle2, Circle, FileText, ListTodo, Plus, Sparkles, Trash2, Users, X } from 'lucide-react'
 import api, { getErrorMessage } from '../lib/api'
 import { useAuth } from '../context/useAuth'
 
@@ -33,6 +33,13 @@ export default function ProjectPage() {
   const [noteContent, setNoteContent] = useState('')
   const [memberForm, setMemberForm] = useState({ email: '', role: 'member' })
   const [saving, setSaving] = useState(false)
+  const [expandedTaskId, setExpandedTaskId] = useState('')
+  const [subtasksByTask, setSubtasksByTask] = useState({})
+  const [subtaskTitle, setSubtaskTitle] = useState('')
+  const [subtaskLoadingTaskId, setSubtaskLoadingTaskId] = useState('')
+  const [subtaskSaving, setSubtaskSaving] = useState(false)
+  const [generatingTaskId, setGeneratingTaskId] = useState('')
+  const [updatingSubtaskId, setUpdatingSubtaskId] = useState('')
 
   const loadProject = useCallback(async () => {
     setLoading(true)
@@ -103,6 +110,93 @@ export default function ProjectPage() {
       await api.delete(`/tasks/${projectId}/${taskId}`)
       setTasks((current) => current.filter((task) => task._id !== taskId))
       showSuccess('Task deleted.')
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    }
+  }
+
+  async function toggleSubtasks(task) {
+    if (expandedTaskId === task._id) {
+      setExpandedTaskId('')
+      setSubtaskTitle('')
+      return
+    }
+
+    setExpandedTaskId(task._id)
+    setSubtaskTitle('')
+    if (Object.prototype.hasOwnProperty.call(subtasksByTask, task._id)) return
+
+    setSubtaskLoadingTaskId(task._id)
+    setError('')
+    try {
+      const response = await api.get(`/tasks/${projectId}/${task._id}/subtasks`)
+      setSubtasksByTask((current) => ({ ...current, [task._id]: response.data.data || [] }))
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSubtaskLoadingTaskId('')
+    }
+  }
+
+  async function createSubtask(event, task) {
+    event.preventDefault()
+    setSubtaskSaving(true)
+    setError('')
+    try {
+      const response = await api.post(`/tasks/${projectId}/${task._id}/subtasks`, { title: subtaskTitle })
+      setSubtasksByTask((current) => ({
+        ...current,
+        [task._id]: [...(current[task._id] || []), response.data.data],
+      }))
+      setSubtaskTitle('')
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSubtaskSaving(false)
+    }
+  }
+
+  async function generateSubtasks(task) {
+    setGeneratingTaskId(task._id)
+    setError('')
+    try {
+      const response = await api.post(`/tasks/${projectId}/${task._id}/ai-subtasks`)
+      setSubtasksByTask((current) => ({
+        ...current,
+        [task._id]: [...(current[task._id] || []), ...(response.data.data || [])],
+      }))
+      showSuccess('AI subtasks generated.')
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setGeneratingTaskId('')
+    }
+  }
+
+  async function updateSubtask(taskId, subtask, updates) {
+    setUpdatingSubtaskId(subtask._id)
+    setError('')
+    try {
+      const response = await api.put(`/tasks/${projectId}/${taskId}/${subtask._id}`, updates)
+      setSubtasksByTask((current) => ({
+        ...current,
+        [taskId]: current[taskId].map((item) => item._id === subtask._id ? response.data.data : item),
+      }))
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setUpdatingSubtaskId('')
+    }
+  }
+
+  async function deleteSubtask(taskId, subtaskId) {
+    setError('')
+    try {
+      await api.delete(`/tasks/${projectId}/${taskId}/${subtaskId}`)
+      setSubtasksByTask((current) => ({
+        ...current,
+        [taskId]: current[taskId].filter((item) => item._id !== subtaskId),
+      }))
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     }
@@ -268,11 +362,23 @@ export default function ProjectPage() {
             {memberOptions.length > 0 && <label>Assign to <span className="optional-label">Optional</span><select value={taskForm.assignedTo} onChange={(event) => setTaskForm({ ...taskForm, assignedTo: event.target.value })}><option value="">Unassigned</option>{memberOptions.map((member) => <option key={member.id} value={member.id}>{member.id === user?._id ? 'You' : `Member ${member.id.slice(-5)}`} · {member.role}</option>)}</select></label>}
             <div className="inline-form-footer"><button className="button button-primary button-compact" disabled={saving}>{saving ? 'Adding...' : 'Add task'} <Plus size={15} /></button></div>
           </form>}
-          {tasks.length ? <div className="project-task-list">{tasks.map((task) => <article className="project-task-row" key={task._id}>
-            <span className={`task-status-mark status-${task.status || 'todo'}`}>{task.status === 'done' ? <CheckCircle2 size={18} /> : <Circle size={17} />}</span>
-            <div className="project-task-copy"><strong>{task.title}</strong><p>{task.description || 'No description'}</p><small>{task.assignedTo?.username ? `Assigned to ${task.assignedTo.username}` : task.assignedTo?._id || task.assignedTo ? `Assigned · ${(task.assignedTo?._id || task.assignedTo).toString().slice(-6)}` : 'Unassigned'}</small></div>
-            <div className="project-task-actions"><TaskStatus value={task.status} />{canManage && <select aria-label={`Update status for ${task.title}`} value={task.status || 'todo'} onChange={(event) => updateTaskStatus(task, event.target.value)}>{statuses.map((status) => <option key={status} value={status}>{status.replace('_', ' ')}</option>)}</select>}{canManage && <button className="icon-button danger-hover" onClick={() => deleteTask(task._id)} title="Delete task"><Trash2 size={16} /></button>}</div>
-          </article>)}</div> : <div className="empty-state compact-empty"><div className="empty-icon"><CheckCircle2 size={22} /></div><h3>No tasks yet</h3><p>Tasks help the team turn this project into progress.</p>{canManage && <button className="button button-primary" onClick={() => setShowTaskForm(true)}><Plus size={16} /> Add your first task</button>}</div>}
+          {tasks.length ? <div className="project-task-list">{tasks.map((task) => <div className={`project-task-item${expandedTaskId === task._id ? ' task-item-expanded' : ''}`} key={task._id}>
+            <article className="project-task-row">
+              <span className={`task-status-mark status-${task.status || 'todo'}`}>{task.status === 'done' ? <CheckCircle2 size={18} /> : <Circle size={17} />}</span>
+              <div className="project-task-copy"><strong>{task.title}</strong><p>{task.description || 'No description'}</p><small>{task.assignedTo?.username ? `Assigned to ${task.assignedTo.username}` : task.assignedTo?._id || task.assignedTo ? `Assigned · ${(task.assignedTo?._id || task.assignedTo).toString().slice(-6)}` : 'Unassigned'}</small></div>
+              <div className="project-task-actions"><TaskStatus value={task.status} />{canManage && <select aria-label={`Update status for ${task.title}`} value={task.status || 'todo'} onChange={(event) => updateTaskStatus(task, event.target.value)}>{statuses.map((status) => <option key={status} value={status}>{status.replace('_', ' ')}</option>)}</select>}<button className="button button-secondary button-compact subtask-toggle" onClick={() => toggleSubtasks(task)} aria-expanded={expandedTaskId === task._id}><ListTodo size={15} /> Subtasks</button>{canManage && <button className="icon-button danger-hover" onClick={() => deleteTask(task._id)} title="Delete task"><Trash2 size={16} /></button>}</div>
+            </article>
+            {expandedTaskId === task._id && <div className="subtask-panel">
+              <div className="subtask-panel-heading"><strong>Subtasks</strong>{canManage && <button className="button button-secondary button-compact" onClick={() => generateSubtasks(task)} disabled={generatingTaskId === task._id}><Sparkles size={15} />{generatingTaskId === task._id ? 'Generating...' : 'Generate with AI'}</button>}</div>
+              {subtaskLoadingTaskId === task._id ? <div className="subtask-loading"><span className="spinner" /> Loading subtasks...</div> : <>
+                {(subtasksByTask[task._id] || []).length ? <ul className="subtask-list">{subtasksByTask[task._id].map((subtask) => <li key={subtask._id}>
+                  <label><input type="checkbox" checked={subtask.isCompleted} disabled={updatingSubtaskId === subtask._id} onChange={(event) => updateSubtask(task._id, subtask, { isCompleted: event.target.checked })} /><span className={subtask.isCompleted ? 'subtask-completed' : ''}>{subtask.title}</span></label>
+                  {canManage && <button className="icon-button danger-hover" onClick={() => deleteSubtask(task._id, subtask._id)} title="Delete subtask"><Trash2 size={14} /></button>}
+                </li>)}</ul> : <p className="muted-copy subtask-empty">No subtasks yet. Add one or generate suggestions with AI.</p>}
+                {canManage && <form className="subtask-create-form" onSubmit={(event) => createSubtask(event, task)}><input required value={subtaskTitle} onChange={(event) => setSubtaskTitle(event.target.value)} placeholder="Add a subtask" aria-label="New subtask title" /><button className="button button-primary button-compact" disabled={subtaskSaving || !subtaskTitle.trim()}>{subtaskSaving ? 'Adding...' : 'Add'} <Plus size={14} /></button></form>}
+              </>}
+            </div>}
+          </div>)}</div> : <div className="empty-state compact-empty"><div className="empty-icon"><CheckCircle2 size={22} /></div><h3>No tasks yet</h3><p>Tasks help the team turn this project into progress.</p>{canManage && <button className="button button-primary" onClick={() => setShowTaskForm(true)}><Plus size={16} /> Add your first task</button>}</div>}
         </section>}
 
         {activeTab === 'notes' && <section className="section-block project-section">

@@ -185,6 +185,23 @@ const createSubtasks = asyncHandler(async (req, res) => {
         );
 });
 
+const getSubtasks = asyncHandler(async (req, res) => {
+    const { projectId, taskId } = req.params;
+    const task = await Task.findOne({
+        _id: taskId,
+        project: projectId
+    });
+
+    if (!task) {
+        throw new ApiError(404, "Task not found");
+    }
+
+    const subtasks = await Subtask.find({ task: taskId }).sort({ createdAt: 1 });
+    return res
+        .status(200)
+        .json(new ApiResponse(200, subtasks, "Subtasks fetched successfully"));
+});
+
 
 const updateSubTask = asyncHandler(async (req, res) => {
     const { projectId, taskId, subTaskId } = req.params;
@@ -312,6 +329,7 @@ export {
     updateTask,
     deleteTask,
     createSubtasks,
+    getSubtasks,
     updateSubTask,
     deleteSubTask,
     generateAISubtasksController

@@ -213,6 +213,7 @@ Protected endpoints require a valid access token. Project-specific operations al
 | Tasks | `GET /tasks/:projectId/:taskId` | Get task details |
 | Tasks | `PUT /tasks/:projectId/:taskId`, `DELETE /tasks/:projectId/:taskId` | Update or delete a task |
 | Subtasks | `POST /tasks/:projectId/:taskId/subtasks` | Create a subtask |
+| Subtasks | `GET /tasks/:projectId/:taskId/subtasks` | List a task's subtasks |
 | Subtasks | `PUT /tasks/:projectId/:taskId/:subTaskId` | Update a subtask |
 | Subtasks | `DELETE /tasks/:projectId/:taskId/:subTaskId` | Delete a subtask |
 | Subtasks | `POST /tasks/:projectId/:taskId/ai-subtasks` | Generate subtasks with Gemini |

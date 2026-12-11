@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import {createTask,getProjectTasks,getTaskDetails,updateTask,deleteTask,createSubtasks,updateSubTask,deleteSubTask,generateAISubtasksController} from "../controllers/task.controller.js"
+import {createTask,getProjectTasks,getTaskDetails,updateTask,deleteTask,createSubtasks,getSubtasks,updateSubTask,deleteSubTask,generateAISubtasksController} from "../controllers/task.controller.js"
 import { verifyJWT } from "../middleware/auth.middleware.js";
 import { validateProjectPermission } from "../middleware/auth.middleware.js";
 import { userRolesEnum } from "../utils/constants.js";
@@ -19,6 +19,8 @@ router.put("/:projectId/:taskId",verifyJWT,validateProjectPermission([userRolesE
 router.delete("/:projectId/:taskId",verifyJWT,validateProjectPermission([userRolesEnum.ADMIN]),deleteTask);
 
 router.post("/:projectId/:taskId/subtasks",verifyJWT,validateProjectPermission([userRolesEnum.ADMIN]),createSubtasks);
+
+router.get("/:projectId/:taskId/subtasks",verifyJWT,validateProjectPermission([userRolesEnum.ADMIN, userRolesEnum.MEMBER]),getSubtasks);
 
 router.put("/:projectId/:taskId/:subTaskId",verifyJWT,validateProjectPermission([userRolesEnum.ADMIN, userRolesEnum.MEMBER]),updateSubTask);
 
